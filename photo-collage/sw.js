@@ -1,4 +1,4 @@
-const CACHE_NAME = 'photo-collage-v1';
+const CACHE_NAME = 'photo-collage-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
