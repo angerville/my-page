@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#111214">
+<meta name="description" content="여러 장의 사진을 골라 한 장의 고화질 콜라주로 합치는 앱">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="사진 콜라주">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<title>사진 콜라주</title>
+<style>
+:root {
+  --ground: #F6F7F9;
+  --card: #FFFFFF;
+  --fill: #F0F2F5;
+  --fill-hover: #E6E9EE;
+  --text: #111214;
+  --quiet: #6B7078;
+  --faint: #9AA0A8;
+  --key: #111214;
+  --on-key: #FFFFFF;
+  --red: #DC2626;
+  --green: #16A34A;
+  --amber: #D97706;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #101114;
+    --card: #1B1D22;
+    --fill: rgb(255 255 255 / .08);
+    --fill-hover: rgb(255 255 255 / .13);
+    --text: #F4F5F7;
+    --quiet: #B6BAC4;
+    --faint: #7E8490;
+    --key: #F4F5F7;
+    --on-key: #111214;
+    --red: #F87171;
+    --green: #4ADE80;
+    --amber: #FBBF24;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font-family: Pretendard, system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-tap-highlight-color: transparent;
+  padding-bottom: calc(28px + var(--safe-bottom));
+}
+
+.glyph {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.app {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 16px 16px 24px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 820px) {
+  .app {
+    padding: 24px 24px 32px;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    align-items: start;
+    gap: 20px;
+  }
+  .preview-col {
+    position: sticky;
+    top: 20px;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 2px 4px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.header-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--key);
+  color: var(--on-key);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.header-logo svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.title-wrap {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--quiet);
+  line-height: 1.3;
+}
+
+.card {
+  background: var(--card);
+  border-radius: 20px;
+  padding: 16px;
+}
+
+.preview-col, .controls-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Canvas preview stage */
+.stage-wrap {
+  position: relative;
+  width: 100%;
+  background: var(--fill);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  max-height: 62vh;
+  padding: 12px;
+}
+
+.stage-empty {
+  width: 100%;
+  min-height: 256px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 12px;
+  padding: 24px 16px;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.stage-empty:active { transform: scale(.98); }
+
+.stage-empty-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+.stage-empty-desc {
+  font-size: 13px;
+  color: var(--quiet);
+  line-height: 1.4;
+}
+
+#previewCanvas {
+  display: none;
+  max-width: 100%;
+  max-height: calc(62vh - 24px);
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  touch-action: none;
+  cursor: grab;
+}
+#previewCanvas:active { cursor: grabbing; }
+
+.stage-bar {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stage-hint {
+  font-size: 12px;
+  color: var(--quiet);
+}
+
+/* Buttons */
+.btn {
+  appearance: none;
+  border: 0;
+  border-radius: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  background: var(--fill);
+  color: var(--text);
+  text-decoration: none;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+
+.btn-key {
+  background: var(--key);
+  color: var(--on-key);
+}
+
+.btn-danger {
+  color: var(--red);
+}
+
+.btn-sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+
+.action-row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 10px;
+}
+
+.status-msg {
+  font-size: 13px;
+  color: var(--green);
+  font-weight: 500;
+  min-height: 18px;
+  text-align: center;
+}
+.status-msg.warn { color: var(--amber); }
+
+.fallback-save {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fill);
+  font-size: 13px;
+  color: var(--quiet);
+}
+.fallback-save.show { display: flex; }
+.fallback-save a {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 4px 2px;
+}
+.fallback-save .glyph { width: 16px; height: 16px; }
+
+/* Photo strip */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.section-meta {
+  font-size: 12px;
+  color: var(--quiet);
+}
+
+.thumb-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  min-width: 0;
+  scrollbar-width: none;
+}
+.thumb-strip::-webkit-scrollbar { display: none; }
+
+.thumb-item {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--fill);
+  cursor: pointer;
+  border: 2px solid transparent;
+  padding: 0;
+  transition: transform 120ms ease-out;
+}
+.thumb-item:active { transform: scale(.96); }
+.thumb-item.active {
+  border-color: var(--key);
+}
+.thumb-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.thumb-num {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / .68);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.thumb-add {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--text);
+  border: 0;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+.thumb-add:active { transform: scale(.96); }
+
+.selected-tools {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fill);
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.selected-tools.show { display: flex; }
+
+.selected-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tool-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-btn {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  color: var(--text);
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+.icon-btn:active { transform: scale(.94); }
+.icon-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
+.icon-btn.danger { color: var(--red); }
+
+/* Chips */
+.chip-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  appearance: none;
+  border: 0;
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 120ms ease-out;
+}
+.chip:active { transform: scale(.96); }
+.chip.active {
+  background: var(--key);
+  color: var(--on-key);
+  font-weight: 600;
+}
+
+/* Sliders & options */
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.slider-val {
+  color: var(--quiet);
+  font-weight: 600;
+}
+
+input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  margin: 0;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fill);
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--key);
+  margin-top: -8px;
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fill);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--key);
+}
+
+/* Color swatches */
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.swatch {
+  appearance: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid rgb(128 128 128 / .25);
+  cursor: pointer;
+  position: relative;
+  transition: transform 120ms ease-out;
+}
+.swatch:active { transform: scale(.94); }
+.swatch.active {
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--key);
+}
+
+/* Confirm bar inside card */
+.confirm-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fill);
+  margin-top: 10px;
+}
+.confirm-bar.show { display: flex; }
+.confirm-text { font-size: 13px; color: var(--text); }
+.confirm-actions { display: flex; gap: 6px; }
+
+#fileInput { display: none; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="preview-col">
+    <div class="header">
+      <div class="header-left">
+        <span class="header-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+        </span>
+        <div class="title-wrap">
+          <h1 class="title">사진 콜라주</h1>
+          <p class="subtitle" id="headerMeta">여러 장을 골라 한 장으로 합치기</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="stage-wrap">
+        <div class="stage-empty" id="stageEmpty">
+          <svg viewBox="0 0 24 24" style="width:32px;height:32px;color:var(--quiet);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+          <div class="stage-empty-title">갤러리에서 사진 고르기</div>
+          <div class="stage-empty-desc">2장 이상 선택하면 바로 콜라주로 배치돼요</div>
+        </div>
+        <canvas id="previewCanvas"></canvas>
+      </div>
+
+      <div class="stage-bar" id="stageBar" style="display:none">
+        <span class="stage-hint" id="stageHint">칸을 탭해 선택하거나 드래그로 위치 조절</span>
+        <span class="stage-hint" id="resText">4096 × 4096px</span>
+      </div>
+
+      <div class="action-row" style="margin-top:12px">
+        <button type="button" class="btn" id="pickBtn">
+          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          <span id="pickBtnLabel">사진 고르기</span>
+        </button>
+        <button type="button" class="btn btn-key" id="saveBtn" disabled>
+          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+          <span>저장</span>
+        </button>
+      </div>
+      <div class="status-msg" id="statusMsg" style="margin-top:8px"></div>
+
+      <div class="fallback-save" id="fallbackSave">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+        <span>자동 저장이 안 됐다면</span>
+        <a id="fallbackSaveLink" href="#" download>다시 저장하기</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls-col">
+    <!-- Selected Photos -->
+    <div class="card" id="photosCard" style="display:none">
+      <div class="section-head">
+        <span class="section-title">선택한 사진</span>
+        <button type="button" class="btn btn-sm btn-danger" id="clearAskBtn">전체 비우기</button>
+      </div>
+      <div class="thumb-strip" id="thumbStrip"></div>
+
+      <div class="selected-tools" id="selectedTools">
+        <span class="selected-label" id="selectedLabel">1번 사진</span>
+        <div class="tool-btns">
+          <button type="button" class="icon-btn" id="moveLeftBtn" aria-label="앞으로 이동">
+            <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="moveRightBtn" aria-label="뒤로 이동">
+            <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="resetPosBtn" aria-label="위치 초기화">
+            <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button type="button" class="icon-btn danger" id="removeOneBtn" aria-label="사진 빼기">
+            <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="confirm-bar" id="confirmClear">
+        <span class="confirm-text">사진을 모두 비울까요?</span>
+        <div class="confirm-actions">
+          <button type="button" class="btn btn-sm" id="clearCancelBtn">취소</button>
+          <button type="button" class="btn btn-sm btn-danger" id="clearConfirmBtn">비우기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layout & Ratio -->
+    <div class="card">
+      <div class="control-group">
+        <div>
+          <div class="section-head">
+            <span class="section-title">배치 방식</span>
+            <span class="section-meta" id="layoutMeta">자동 맞춤</span>
+          </div>
+          <div class="chip-row" id="layoutChips">
+            <button type="button" class="chip active" data-layout="auto">자동 그리드</button>
+            <button type="button" class="chip" data-layout="hero-top">위 크게</button>
+            <button type="button" class="chip" data-layout="hero-left">왼쪽 크게</button>
+            <button type="button" class="chip" data-layout="row">가로 한 줄</button>
+            <button type="button" class="chip" data-layout="col">세로 한 줄</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-head">
+            <span class="section-title">화면 비율</span>
+          </div>
+          <div class="chip-row" id="ratioChips">
+            <button type="button" class="chip active" data-ratio="1:1">1:1</button>
+            <button type="button" class="chip" data-ratio="4:5">4:5</button>
+            <button type="button" class="chip" data-ratio="3:4">3:4</button>
+            <button type="button" class="chip" data-ratio="4:3">4:3</button>
+            <button type="button" class="chip" data-ratio="9:16">9:16</button>
+            <button type="button" class="chip" data-ratio="16:9">16:9</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-head">
+            <span class="section-title">사진 채우기</span>
+          </div>
+          <div class="chip-row" id="fitChips">
+            <button type="button" class="chip active" data-fit="cover">칸에 꽉 차게</button>
+            <button type="button" class="chip" data-fit="contain">사진 전체 보이기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Spacing & Style -->
+    <div class="card">
+      <div class="control-group">
+        <div class="slider-row">
+          <div class="slider-head">
+            <span class="section-title">사진 간격 · 여백</span>
+            <span class="slider-val" id="gapVal">16</span>
+          </div>
+          <input type="range" id="gapRange" min="0" max="60" step="2" value="16">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span class="section-title">모서리 둥글기</span>
+            <span class="slider-val" id="radiusVal">16</span>
+          </div>
+          <input type="range" id="radiusRange" min="0" max="60" step="2" value="16">
+        </div>
+
+        <div>
+          <div class="section-head">
+            <span class="section-title">배경 색</span>
+          </div>
+          <div class="swatch-row" id="bgSwatches">
+            <button type="button" class="swatch active" data-bg="#FFFFFF" style="background:#FFFFFF" aria-label="흰색"></button>
+            <button type="button" class="swatch" data-bg="#F2F3F5" style="background:#F2F3F5" aria-label="연회색"></button>
+            <button type="button" class="swatch" data-bg="#111214" style="background:#111214" aria-label="검정"></button>
+            <button type="button" class="swatch" data-bg="#F5EFE6" style="background:#F5EFE6" aria-label="베이지"></button>
+            <button type="button" class="swatch" data-bg="#EAF0F6" style="background:#EAF0F6" aria-label="연파랑"></button>
+            <button type="button" class="swatch" data-bg="#FCEEE9" style="background:#FCEEE9" aria-label="살구색"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" multiple>
+
+<script>
+(() => {
+  const MAX_PHOTOS = 16;
+  const PREVIEW_LONG_EDGE = 1280;
+  const EXPORT_LONG_EDGE = 4096;
+
+  const state = {
+    photos: [], // { id, img, url, ox, oy }
+    selectedIdx: -1,
+    layout: localStorage.getItem('collage_layout') || 'auto',
+    ratio: localStorage.getItem('collage_ratio') || '1:1',
+    fit: localStorage.getItem('collage_fit') || 'cover',
+    gap: Number(localStorage.getItem('collage_gap') ?? 16),
+    radius: Number(localStorage.getItem('collage_radius') ?? 16),
+    bg: localStorage.getItem('collage_bg') || '#FFFFFF',
+    rects: [] // computed cell rects in canvas coords for hit-testing
+  };
+
+  const els = {
+    fileInput: document.getElementById('fileInput'),
+    stageEmpty: document.getElementById('stageEmpty'),
+    canvas: document.getElementById('previewCanvas'),
+    stageBar: document.getElementById('stageBar'),
+    resText: document.getElementById('resText'),
+    pickBtn: document.getElementById('pickBtn'),
+    pickBtnLabel: document.getElementById('pickBtnLabel'),
+    saveBtn: document.getElementById('saveBtn'),
+    statusMsg: document.getElementById('statusMsg'),
+    fallbackSave: document.getElementById('fallbackSave'),
+    fallbackSaveLink: document.getElementById('fallbackSaveLink'),
+    headerMeta: document.getElementById('headerMeta'),
+    photosCard: document.getElementById('photosCard'),
+    thumbStrip: document.getElementById('thumbStrip'),
+    selectedTools: document.getElementById('selectedTools'),
+    selectedLabel: document.getElementById('selectedLabel'),
+    moveLeftBtn: document.getElementById('moveLeftBtn'),
+    moveRightBtn: document.getElementById('moveRightBtn'),
+    resetPosBtn: document.getElementById('resetPosBtn'),
+    removeOneBtn: document.getElementById('removeOneBtn'),
+    clearAskBtn: document.getElementById('clearAskBtn'),
+    confirmClear: document.getElementById('confirmClear'),
+    clearCancelBtn: document.getElementById('clearCancelBtn'),
+    clearConfirmBtn: document.getElementById('clearConfirmBtn'),
+    layoutChips: document.getElementById('layoutChips'),
+    layoutMeta: document.getElementById('layoutMeta'),
+    ratioChips: document.getElementById('ratioChips'),
+    fitChips: document.getElementById('fitChips'),
+    gapRange: document.getElementById('gapRange'),
+    gapVal: document.getElementById('gapVal'),
+    radiusRange: document.getElementById('radiusRange'),
+    radiusVal: document.getElementById('radiusVal'),
+    bgSwatches: document.getElementById('bgSwatches')
+  };
+
+  function syncControlsFromState() {
+    els.gapRange.value = state.gap;
+    els.gapVal.textContent = state.gap;
+    els.radiusRange.value = state.radius;
+    els.radiusVal.textContent = state.radius;
+
+    els.layoutChips.querySelectorAll('.chip').forEach(c => {
+      c.classList.toggle('active', c.dataset.layout === state.layout);
+    });
+    els.ratioChips.querySelectorAll('.chip').forEach(c => {
+      c.classList.toggle('active', c.dataset.ratio === state.ratio);
+    });
+    els.fitChips.querySelectorAll('.chip').forEach(c => {
+      c.classList.toggle('active', c.dataset.fit === state.fit);
+    });
+    els.bgSwatches.querySelectorAll('.swatch').forEach(s => {
+      s.classList.toggle('active', s.dataset.bg === state.bg);
+    });
+  }
+
+  function getCanvasSize(longEdge = PREVIEW_LONG_EDGE) {
+    const [rw, rh] = state.ratio.split(':').map(Number);
+    if (rw >= rh) {
+      return { w: longEdge, h: Math.round(longEdge * rh / rw) };
+    }
+    return { w: Math.round(longEdge * rw / rh), h: longEdge };
+  }
+
+  function computeRects(n, W, H, gap, layout) {
+    if (n === 0) return [];
+    const innerW = W - gap * 2;
+    const innerH = H - gap * 2;
+    const rects = [];
+
+    if (n === 1) {
+      return [{ x: gap, y: gap, w: innerW, h: innerH }];
+    }
+
+    if (layout === 'row') {
+      const cw = (innerW - gap * (n - 1)) / n;
+      for (let i = 0; i < n; i++) {
+        rects.push({ x: gap + i * (cw + gap), y: gap, w: cw, h: innerH });
+      }
+      return rects;
+    }
+
+    if (layout === 'col') {
+      const ch = (innerH - gap * (n - 1)) / n;
+      for (let i = 0; i < n; i++) {
+        rects.push({ x: gap, y: gap + i * (ch + gap), w: innerW, h: ch });
+      }
+      return rects;
+    }
+
+    if (layout === 'hero-top') {
+      const heroH = innerH * 0.56 - gap / 2;
+      const subH = innerH - heroH - gap;
+      rects.push({ x: gap, y: gap, w: innerW, h: heroH });
+      const subCount = n - 1;
+      const cw = (innerW - gap * (subCount - 1)) / subCount;
+      for (let i = 0; i < subCount; i++) {
+        rects.push({ x: gap + i * (cw + gap), y: gap + heroH + gap, w: cw, h: subH });
+      }
+      return rects;
+    }
+
+    if (layout === 'hero-left') {
+      const heroW = innerW * 0.56 - gap / 2;
+      const subW = innerW - heroW - gap;
+      rects.push({ x: gap, y: gap, w: heroW, h: innerH });
+      const subCount = n - 1;
+      const ch = (innerH - gap * (subCount - 1)) / subCount;
+      for (let i = 0; i < subCount; i++) {
+        rects.push({ x: gap + heroW + gap, y: gap + i * (ch + gap), w: subW, h: ch });
+      }
+      return rects;
+    }
+
+    // auto grid: balanced rows
+    let cols = Math.ceil(Math.sqrt(n));
+    if (W > H * 1.25 && n <= 4) cols = n;
+    if (H > W * 1.25 && n <= 3) cols = 1;
+    if (n === 2) cols = W >= H ? 2 : 1;
+
+    const rows = Math.ceil(n / cols);
+    const cellH = (innerH - gap * (rows - 1)) / rows;
+    let idx = 0;
+    for (let r = 0; r < rows; r++) {
+      const remaining = n - idx;
+      const rowCols = (r === rows - 1) ? remaining : cols;
+      const cellW = (innerW - gap * (rowCols - 1)) / rowCols;
+      for (let c = 0; c < rowCols; c++) {
+        rects.push({
+          x: gap + c * (cellW + gap),
+          y: gap + r * (cellH + gap),
+          w: cellW,
+          h: cellH
+        });
+        idx++;
+      }
+    }
+    return rects;
+  }
+
+  function roundedPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function renderCollage(targetCanvas, showSelection = true, longEdge = PREVIEW_LONG_EDGE) {
+    const { w: W, h: H } = getCanvasSize(longEdge);
+    targetCanvas.width = W;
+    targetCanvas.height = H;
+    const ctx = targetCanvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    ctx.fillStyle = state.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const n = state.photos.length;
+    if (n === 0) return;
+
+    const scaleRatio = longEdge / 1024;
+    const gapPx = Math.round(state.gap * scaleRatio);
+    const radiusPx = Math.round(state.radius * scaleRatio);
+    const rects = computeRects(n, W, H, gapPx, state.layout);
+    if (showSelection) state.rects = rects;
+
+    rects.forEach((rect, i) => {
+      const p = state.photos[i];
+      if (!p) return;
+
+      ctx.save();
+      roundedPath(ctx, rect.x, rect.y, rect.w, rect.h, radiusPx);
+      ctx.clip();
+
+      const iw = p.img.naturalWidth || p.img.width;
+      const ih = p.img.naturalHeight || p.img.height;
+
+      if (state.fit === 'cover') {
+        const scale = Math.max(rect.w / iw, rect.h / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        const maxDx = Math.max(0, (dw - rect.w) / 2);
+        const maxDy = Math.max(0, (dh - rect.h) / 2);
+        const dx = rect.x + (rect.w - dw) / 2 + p.ox * maxDx;
+        const dy = rect.y + (rect.h - dh) / 2 + p.oy * maxDy;
+        ctx.drawImage(p.img, dx, dy, dw, dh);
+      } else {
+        const scale = Math.min(rect.w / iw, rect.h / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        const dx = rect.x + (rect.w - dw) / 2;
+        const dy = rect.y + (rect.h - dh) / 2;
+        ctx.drawImage(p.img, dx, dy, dw, dh);
+      }
+      ctx.restore();
+
+      if (showSelection && i === state.selectedIdx) {
+        ctx.save();
+        roundedPath(ctx, rect.x + 4, rect.y + 4, rect.w - 8, rect.h - 8, Math.max(0, radiusPx - 4));
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = state.bg === '#111214' ? '#FFFFFF' : '#111214';
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+  }
+
+  function updateUI() {
+    const n = state.photos.length;
+    const hasPhotos = n > 0;
+
+    els.stageEmpty.style.display = hasPhotos ? 'none' : 'flex';
+    els.canvas.style.display = hasPhotos ? 'block' : 'none';
+    els.stageBar.style.display = hasPhotos ? 'flex' : 'none';
+    els.photosCard.style.display = hasPhotos ? 'block' : 'none';
+    els.saveBtn.disabled = !hasPhotos;
+    els.pickBtnLabel.textContent = hasPhotos ? '사진 추가' : '사진 고르기';
+    els.headerMeta.textContent = hasPhotos
+      ? `${n}장 선택됨 · 터치로 위치 조절`
+      : '여러 장을 골라 한 장으로 합치기';
+
+    const { w, h } = getCanvasSize(EXPORT_LONG_EDGE);
+    els.resText.textContent = `${w} × ${h}px`;
+
+    const layoutNames = {
+      auto: '자동 맞춤',
+      'hero-top': '첫 사진 위쪽 크게',
+      'hero-left': '첫 사진 왼쪽 크게',
+      row: '가로 한 줄',
+      col: '세로 한 줄'
+    };
+    els.layoutMeta.textContent = layoutNames[state.layout] || '자동 맞춤';
+
+    renderThumbs();
+    updateSelectedTools();
+    if (hasPhotos) {
+      renderCollage(els.canvas, true);
+    }
+  }
+
+  function renderThumbs() {
+    els.thumbStrip.innerHTML = '';
+    state.photos.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'thumb-item' + (idx === state.selectedIdx ? ' active' : '');
+      btn.innerHTML = `<img src="${p.url}" alt=""><span class="thumb-num">${idx + 1}</span>`;
+      btn.addEventListener('click', () => {
+        state.selectedIdx = state.selectedIdx === idx ? -1 : idx;
+        updateUI();
+      });
+      els.thumbStrip.appendChild(btn);
+    });
+
+    if (state.photos.length < MAX_PHOTOS) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'thumb-add';
+      add.innerHTML = `<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg><span>추가</span>`;
+      add.addEventListener('click', () => els.fileInput.click());
+      els.thumbStrip.appendChild(add);
+    }
+  }
+
+  function updateSelectedTools() {
+    const idx = state.selectedIdx;
+    if (idx < 0 || idx >= state.photos.length) {
+      els.selectedTools.classList.remove('show');
+      return;
+    }
+    els.selectedTools.classList.add('show');
+    els.selectedLabel.textContent = `${idx + 1}번 사진`;
+    els.moveLeftBtn.disabled = idx === 0;
+    els.moveRightBtn.disabled = idx === state.photos.length - 1;
+  }
+
+  function setStatus(text, isWarn = false) {
+    els.statusMsg.textContent = text;
+    els.statusMsg.classList.toggle('warn', isWarn);
+  }
+
+  async function addFiles(fileList) {
+    const files = Array.from(fileList || []).filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+
+    const room = MAX_PHOTOS - state.photos.length;
+    const take = files.slice(0, room);
+    if (files.length > room) {
+      setStatus(`최대 ${MAX_PHOTOS}장까지 넣을 수 있어 ${room}장만 추가했어요`, true);
+    } else {
+      setStatus('');
+    }
+
+    const decoded = await Promise.all(take.map(async (file) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.src = url;
+      try {
+        await img.decode();
+      } catch {
+        await new Promise((res, rej) => {
+          img.onload = res;
+          img.onerror = rej;
+        }).catch(() => {});
+      }
+      if (img.naturalWidth > 0) {
+        return {
+          id: Math.random().toString(36).slice(2),
+          img,
+          url,
+          ox: 0,
+          oy: 0
+        };
+      }
+      URL.revokeObjectURL(url);
+      return null;
+    }));
+
+    for (const item of decoded) {
+      if (item) state.photos.push(item);
+    }
+
+    if (state.photos.length > 0 && state.selectedIdx === -1) {
+      state.selectedIdx = 0;
+    }
+    updateUI();
+  }
+
+  // File picking
+  els.pickBtn.addEventListener('click', () => els.fileInput.click());
+  els.stageEmpty.addEventListener('click', () => els.fileInput.click());
+  els.fileInput.addEventListener('change', (e) => {
+    addFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  // Photo actions
+  els.moveLeftBtn.addEventListener('click', () => {
+    const i = state.selectedIdx;
+    if (i > 0) {
+      [state.photos[i - 1], state.photos[i]] = [state.photos[i], state.photos[i - 1]];
+      state.selectedIdx = i - 1;
+      updateUI();
+    }
+  });
+
+  els.moveRightBtn.addEventListener('click', () => {
+    const i = state.selectedIdx;
+    if (i >= 0 && i < state.photos.length - 1) {
+      [state.photos[i + 1], state.photos[i]] = [state.photos[i], state.photos[i + 1]];
+      state.selectedIdx = i + 1;
+      updateUI();
+    }
+  });
+
+  els.resetPosBtn.addEventListener('click', () => {
+    const p = state.photos[state.selectedIdx];
+    if (p) {
+      p.ox = 0;
+      p.oy = 0;
+      renderCollage(els.canvas, true);
+    }
+  });
+
+  els.removeOneBtn.addEventListener('click', () => {
+    const i = state.selectedIdx;
+    if (i < 0) return;
+    URL.revokeObjectURL(state.photos[i].url);
+    state.photos.splice(i, 1);
+    if (state.photos.length === 0) {
+      state.selectedIdx = -1;
+    } else if (i >= state.photos.length) {
+      state.selectedIdx = state.photos.length - 1;
+    }
+    updateUI();
+  });
+
+  els.clearAskBtn.addEventListener('click', () => {
+    els.confirmClear.classList.add('show');
+  });
+  els.clearCancelBtn.addEventListener('click', () => {
+    els.confirmClear.classList.remove('show');
+  });
+  els.clearConfirmBtn.addEventListener('click', () => {
+    state.photos.forEach(p => URL.revokeObjectURL(p.url));
+    state.photos = [];
+    state.selectedIdx = -1;
+    els.confirmClear.classList.remove('show');
+    setStatus('');
+    updateUI();
+  });
+
+  // Canvas tap & drag to pan cropped image
+  let drag = null;
+  function canvasPoint(e) {
+    const r = els.canvas.getBoundingClientRect();
+    const sx = els.canvas.width / r.width;
+    const sy = els.canvas.height / r.height;
+    return {
+      x: (e.clientX - r.left) * sx,
+      y: (e.clientY - r.top) * sy
+    };
+  }
+
+  els.canvas.addEventListener('pointerdown', (e) => {
+    if (!state.photos.length) return;
+    const pt = canvasPoint(e);
+    const hit = state.rects.findIndex(rc =>
+      pt.x >= rc.x && pt.x <= rc.x + rc.w && pt.y >= rc.y && pt.y <= rc.y + rc.h
+    );
+    if (hit !== -1) {
+      state.selectedIdx = hit;
+      const p = state.photos[hit];
+      drag = { idx: hit, startX: pt.x, startY: pt.y, baseOx: p.ox, baseOy: p.oy };
+      els.canvas.setPointerCapture(e.pointerId);
+      updateUI();
+    }
+  });
+
+  els.canvas.addEventListener('pointermove', (e) => {
+    if (!drag || state.fit !== 'cover') return;
+    const pt = canvasPoint(e);
+    const p = state.photos[drag.idx];
+    const rect = state.rects[drag.idx];
+    if (!p || !rect) return;
+
+    const iw = p.img.naturalWidth || p.img.width;
+    const ih = p.img.naturalHeight || p.img.height;
+    const scale = Math.max(rect.w / iw, rect.h / ih);
+    const maxDx = Math.max(1, (iw * scale - rect.w) / 2);
+    const maxDy = Math.max(1, (ih * scale - rect.h) / 2);
+
+    p.ox = Math.max(-1, Math.min(1, drag.baseOx + (pt.x - drag.startX) / maxDx));
+    p.oy = Math.max(-1, Math.min(1, drag.baseOy + (pt.y - drag.startY) / maxDy));
+    renderCollage(els.canvas, true);
+  });
+
+  els.canvas.addEventListener('pointerup', () => { drag = null; });
+  els.canvas.addEventListener('pointercancel', () => { drag = null; });
+
+  // Layout, ratio, fit, style controls
+  els.layoutChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('.chip');
+    if (!btn) return;
+    state.layout = btn.dataset.layout;
+    localStorage.setItem('collage_layout', state.layout);
+    syncControlsFromState();
+    updateUI();
+  });
+
+  els.ratioChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('.chip');
+    if (!btn) return;
+    state.ratio = btn.dataset.ratio;
+    localStorage.setItem('collage_ratio', state.ratio);
+    syncControlsFromState();
+    updateUI();
+  });
+
+  els.fitChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('.chip');
+    if (!btn) return;
+    state.fit = btn.dataset.fit;
+    localStorage.setItem('collage_fit', state.fit);
+    syncControlsFromState();
+    updateUI();
+  });
+
+  els.gapRange.addEventListener('input', () => {
+    state.gap = Number(els.gapRange.value);
+    els.gapVal.textContent = state.gap;
+    localStorage.setItem('collage_gap', String(state.gap));
+    if (state.photos.length) renderCollage(els.canvas, true);
+  });
+
+  els.radiusRange.addEventListener('input', () => {
+    state.radius = Number(els.radiusRange.value);
+    els.radiusVal.textContent = state.radius;
+    localStorage.setItem('collage_radius', String(state.radius));
+    if (state.photos.length) renderCollage(els.canvas, true);
+  });
+
+  els.bgSwatches.addEventListener('click', (e) => {
+    const sw = e.target.closest('.swatch');
+    if (!sw) return;
+    state.bg = sw.dataset.bg;
+    localStorage.setItem('collage_bg', state.bg);
+    syncControlsFromState();
+    if (state.photos.length) renderCollage(els.canvas, true);
+  });
+
+  // Save collage: render 4096px high-quality JPG (fallback 3072 / 2048) and download directly
+  let currentExportUrl = null;
+  let fallbackTimer = null;
+
+  function clearExportUrl() {
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    els.fallbackSave.classList.remove('show');
+    if (currentExportUrl) {
+      URL.revokeObjectURL(currentExportUrl);
+      currentExportUrl = null;
+    }
+  }
+
+  function exportWithEdge(edge) {
+    return new Promise((resolve) => {
+      try {
+        const exportCanvas = document.createElement('canvas');
+        renderCollage(exportCanvas, false, edge);
+        exportCanvas.toBlob((blob) => {
+          resolve(blob);
+        }, 'image/jpeg', 0.96);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  function triggerDownload(url, filename) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  els.saveBtn.addEventListener('click', async () => {
+    if (!state.photos.length) return;
+    els.saveBtn.disabled = true;
+    setStatus('고화질 이미지 만드는 중...');
+
+    let blob = null;
+    let usedEdge = EXPORT_LONG_EDGE;
+    for (const edge of [EXPORT_LONG_EDGE, 3072, 2048]) {
+      usedEdge = edge;
+      blob = await exportWithEdge(edge);
+      if (blob) break;
+    }
+
+    if (!blob) {
+      els.saveBtn.disabled = false;
+      setStatus('이미지 생성에 실패했어요. 다시 눌러주세요', true);
+      return;
+    }
+
+    clearExportUrl();
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const fname = `collage-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.jpg`;
+
+    currentExportUrl = URL.createObjectURL(blob);
+    triggerDownload(currentExportUrl, fname);
+
+    // Keep a small fallback link visible for a moment in case auto-download was blocked
+    els.fallbackSaveLink.href = currentExportUrl;
+    els.fallbackSaveLink.download = fname;
+    els.fallbackSave.classList.add('show');
+    fallbackTimer = setTimeout(() => {
+      els.fallbackSave.classList.remove('show');
+      fallbackTimer = null;
+    }, 15000);
+
+    const { w, h } = getCanvasSize(usedEdge);
+    const mb = (blob.size / (1024 * 1024)).toFixed(1);
+    setStatus(`저장됐어요 (${w}×${h}px · ${mb}MB)`, usedEdge < EXPORT_LONG_EDGE);
+    els.saveBtn.disabled = false;
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    });
+  }
+
+  syncControlsFromState();
+  updateUI();
+})();
+</script>
+</body>
+</html>
