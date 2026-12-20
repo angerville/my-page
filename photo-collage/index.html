@@ -1203,6 +1203,7 @@ input[type="range"]::-moz-range-thumb {
     state.photos.splice(i, 1);
     if (state.photos.length === 0) {
       state.selectedIdx = -1;
+      clearExportUrl();
     } else if (i >= state.photos.length) {
       state.selectedIdx = state.photos.length - 1;
     }
@@ -1216,6 +1217,7 @@ input[type="range"]::-moz-range-thumb {
     state.photos = [];
     state.selectedIdx = -1;
     drag = null;
+    clearExportUrl();
     setStatus('');
     updateUI();
   });
