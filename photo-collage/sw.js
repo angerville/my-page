@@ -30,10 +30,11 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
-  // App page navigations: network first, fall back to the cached shell when offline.
+  // App page navigations: network first (bypassing the HTTP cache so a new
+  // deploy shows up on the next visit), fall back to the cached shell offline.
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-store' })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
